@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Monsterrekenen</title>
+<style>
+:root{--bg:#171231;--card:#251d4a;--text:#f6f3ff;--accent:#ffc53d;--good:#4ade80;--bad:#fb7185}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.4 system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:16px;text-align:center}
+h1{color:var(--accent);margin:8px 0}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:12px;background:#43367f;color:var(--text);cursor:pointer}
+button.main{background:var(--accent);color:#221a05;width:100%;margin-top:10px}
+button:focus-visible{outline:3px solid #fff}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>⚔️ Monsterrekenen</h1>
+<style>
+#end button{width:100%;margin-top:10px}
+#levels{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#levels button{display:flex;flex-direction:column;align-items:center;padding:10px 6px;background:var(--card)}
+#levels svg,#levels img{width:90px;height:90px}
+#levels button:disabled{opacity:.45;cursor:not-allowed}
+#levels small{font-weight:400;opacity:.85}
+</style>
+<section id="start">
+<h2>🏠 Kies je level</h2>
+<p><b>Versla een monster om het volgende level te openen.</b></p>
+<p>Elk level heeft een eigen monster. Typ elk antwoord binnen <b>10 seconden</b>. Te laat of fout? Dan kost dat een hartje!</p>
+<button class="main" id="walk">🚶 Rondlopen in de 3D-wereld</button>
+<p>of kies hier een level:</p>
+<div id="levels"></div>
+</section>
+<style>
+.row{display:flex;justify-content:space-between;gap:8px;font-weight:700}
+.arena{background:var(--card);border-radius:18px;padding:12px;margin:8px 0}
+#monster{width:130px;height:130px}
+#c3d{display:block;width:210px;height:210px;margin:0 auto 6px}
+.hit{animation:hit .4s}
+@keyframes hit{25%{transform:translateX(-14px) rotate(-8deg)}75%{transform:translateX(14px) rotate(8deg)}}
+.bar{height:14px;background:#100c24;border-radius:9px;overflow:hidden}
+#hp{height:100%;background:var(--bad);transition:width .3s}
+#sum{font-size:1.9rem;font-weight:800;margin:10px 0 4px}
+#answer{width:100%;font:800 1.7rem system-ui,sans-serif;text-align:center;color:var(--text);background:#100c24;border:2px solid #43367f;border-radius:12px;padding:8px}
+#time{font-weight:800;font-size:1.2rem;margin-bottom:6px}
+#msg{min-height:48px;margin:6px 0;font-weight:600}
+</style>
+<style>
+#view canvas{display:block;width:100%;height:auto;margin:0;border-radius:18px}
+#where{min-height:48px;margin:8px 0;font-weight:700}
+#steps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+#steps button{font-size:1.6rem;touch-action:none;user-select:none;-webkit-user-select:none}
+</style>
+<section id="world" hidden>
+<button id="leave">🏠 Home</button>
+<div id="where" aria-live="polite"></div>
+<div id="view"></div>
+<button class="main" id="fight" hidden>⚔️ Vechten!</button>
+<div id="steps">
+<span></span><button data-k="up" aria-label="vooruit">⬆️</button><span></span>
+<button data-k="left" aria-label="links draaien">⬅️</button><button data-k="down" aria-label="achteruit">⬇️</button><button data-k="right" aria-label="rechts draaien">➡️</button>
+</div>
+<p>Toetsenbord: pijltjes of ZQSD. Druk op Enter om te vechten.</p>
+</section>
+<section id="game" hidden>
+<button id="home">🏠 Home</button>
+<div class="row"><span id="lives"></span><span id="score"></span></div>
+<div class="arena">
+<div class="row"><span id="name"></span><span id="count"></span></div>
+<svg id="monster" viewBox="0 0 120 120" role="img" aria-label="monster"></svg>
+<div class="bar"><div id="hp"></div></div>
+</div>
+<div id="sum"></div>
+<div id="time"></div>
+<input id="answer" type="text" autocomplete="off" maxlength="6" placeholder="Typ je antwoord" aria-label="Jouw antwoord">
+<div id="msg" aria-live="polite"></div>
+<button class="main" id="attack">⚔️ Aanvallen</button>
+</section>
+<section id="end" hidden>
+<h2 id="endTitle"></h2>
+<p id="endText"></p>
+<button class="main" id="next">Volgend level ➜</button>
+<button id="again">Opnieuw spelen</button>
+<button id="toworld">🚶 Terug naar de wereld</button>
+<button id="back">🏠 Kies een level</button>
+</section>
+</main>
+<script>
+// naam, kleur, levens, bewerkingen, grootste getal, uitleg
+const monsters=[
+["Slijmpie","#4ade80",3,["+"],10,"optellen"],
+["Brombal","#60a5fa",3,["−"],10,"aftrekken"],
+["Knorrel","#f472b6",4,["+","−"],20,"plus en min"],
+["Grompus","#fb923c",4,["×"],5,"kleine tafels"],
+["Driekoog","#2dd4bf",4,["×"],10,"vermenigvuldigen"],
+["Hapgraag","#facc15",5,[":"],10,"delen"],
+["Spookslurp","#cbd5e1",5,["×",":"],12,"maal en delen"],
+["Rotsbonk","#a8a29e",5,["+","−"],60,"grote getallen"],
+["Vlamtand","#ef4444",6,["mix"],10,"langere sommen"],
+["Nulvreter","#a855f7",8,["+","−","×",":","mix"],12,"eindbaas: alles"]];
+const $=id=>document.getElementById(id);
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const nz=m=>(Math.random()<.5?-1:1)*rnd(2,m);
+const f=n=>n<0?"−"+(-n):""+n;
+const p=n=>n<0?"("+f(n)+")":f(n);
+function makeSum(level){
+  const [,,,ops,max]=monsters[level];
+  const op=ops[rnd(0,ops.length-1)];
+  let a=rnd(-max,max),b=nz(max);
+  const sign="Gelijke tekens geven plus, verschillende tekens geven min.";
+  if(op==="+")return{text:`${f(a)} + ${p(b)}`,ans:a+b,tip:"Plus een negatief getal is hetzelfde als aftrekken."};
+  if(op==="−")return{text:`${f(a)} − ${p(b)}`,ans:a-b,tip:"Aftrekken is het tegengestelde optellen."};
+  a=nz(max);b=nz(max);
+  if(op==="×")return{text:`${f(a)} × ${p(b)}`,ans:a*b,tip:sign};
+  if(op===":")return{text:`${f(a*b)} : ${p(b)}`,ans:a,tip:sign};
+  const c=nz(20);
+  return{text:`${f(a)} × ${p(b)} + ${p(c)}`,ans:a*b+c,tip:"Eerst vermenigvuldigen, dan optellen."};
+}
+let level,hp,lives,score,q,waiting,timer,deadline;
+let beaten=[];
+try{const d=JSON.parse(localStorage.getItem("monsters"));if(Array.isArray(d))beaten=d}catch(e){}
+function art(i){
+  const c=monsters[i][1];
+  const horns=["",'<path d="M25 40L18 8L50 27Z"/><path d="M95 40L102 8L70 27Z"/>','<circle cx="25" cy="28" r="16"/><circle cx="95" cy="28" r="16"/>','<path d="M45 30L60 0L75 30Z"/>','<path d="M20 45L8 12L38 30L48 4L60 26L72 4L82 30L112 12L100 45Z"/>'][[0,2,1,3,0,2,0,4,1,4][i]];
+  const body=['<path d="M10 112Q8 25 60 24T110 112Q95 100 85 112T60 112T35 112T10 112Z"/>','<circle cx="60" cy="68" r="47"/>','<ellipse cx="60" cy="68" rx="50" ry="43"/>','<rect x="14" y="24" width="92" height="90" rx="22"/>'][[0,1,2,3,1,2,0,3,1,3][i]];
+  const eye=(x,y,r)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="#fff"/><circle cx="${x}" cy="${y+2}" r="${r/2.5}" fill="#171231"/>`;
+  const n=[2,2,2,1,3,2,2,2,2,3][i];
+  const eyes=n===1?eye(60,56,19):n===3?eye(35,58,10)+eye(60,44,11)+eye(85,58,10):eye(43,55,12)+eye(77,55,12);
+  const mouth=i===6?'<ellipse cx="60" cy="90" rx="13" ry="16" fill="#171231"/>':'<path d="M35 82Q60 110 85 82Z" fill="#171231"/><path d="M44 83l6 10 6-9M64 84l6 9 6-10" fill="#fff"/>';
+  return `<g fill="${c}">${horns}${body}</g>${eyes}${mouth}`;
+}
+function show(){
+  $("lives").textContent="❤️".repeat(lives)+"🖤".repeat(5-lives);
+  $("score").textContent="⭐ "+score;
+  $("name").textContent=monsters[level][0];
+  $("count").textContent=`Level ${level+1}/10`;
+  $("hp").style.width=100*hp/monsters[level][2]+"%";
+}
+function next(){
+  q=makeSum(level);waiting=false;$("sum").textContent=q.text+" =";$("attack").textContent="⚔️ Aanvallen";show();
+  const i=$("answer");i.value="";i.readOnly=false;i.focus();
+  clearInterval(timer);deadline=Date.now()+10000;tick();timer=setInterval(tick,200);
+}
+function tick(){
+  const left=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+  $("time").textContent=`⏱️ ${left} seconden`;
+  $("time").style.color=left>3?"var(--accent)":"var(--bad)";
+  if(left===0)resolve(true);
+}
+function screen(id){["start","world","game","end"].forEach(s=>$(s).hidden=s!==id)}
+const unlocked=i=>i===0||beaten.includes(i-1);
+function home(){
+  clearInterval(timer);
+  $("levels").innerHTML=monsters.map((m,i)=>`<button data-i="${i}"${unlocked(i)?"":" disabled"}>${g3?`<img src="${g3.icons[i]}" alt="">`:`<svg viewBox="0 0 120 120" aria-hidden="true">${art(i)}</svg>`}Level ${i+1}${beaten.includes(i)?" ✅":unlocked(i)?"":" 🔒"}<span>${m[0]}</span><small>${m[5]}</small></button>`).join("");
+  screen("start");
+}
+function start(l){if(!unlocked(l))return;level=l;hp=monsters[l][2];lives=5;score=0;$("msg").textContent=`${monsters[l][0]} verschijnt!`;$("msg").style.color="var(--text)";$("monster").innerHTML=art(l);screen("game");if(g3)g3.show(l);next()}
+function finish(won){
+  if(won&&!beaten.includes(level)){beaten.push(level);try{localStorage.setItem("monsters",JSON.stringify(beaten))}catch(e){}}
+  screen("end");
+  $("endTitle").textContent=won?(level===9?"👑 Eindbaas verslagen!":"🏆 Gewonnen!"):"💀 Verslagen...";
+  $("endText").textContent=(won?`Je hebt ${monsters[level][0]} verslagen. `:`${monsters[level][0]} was te sterk. Probeer opnieuw! `)+`Score: ${score}`;
+  $("next").hidden=!won||level===9;
+}
+function attack(){
+  if(waiting){
+    if(lives===0)return finish(false);
+    if(hp===0)return finish(true);
+    $("msg").textContent="";return next();
+  }
+  resolve(Date.now()>=deadline);
+}
+function resolve(late){
+  const input=$("answer").value.replace(/\s/g,"").replace("−","-");
+  if(!late&&!/^-?\d+$/.test(input)){$("msg").style.color="var(--text)";$("msg").textContent="Typ een geheel getal, bijvoorbeeld -12.";$("answer").focus();return}
+  clearInterval(timer);
+  if(!late&&Number(input)===q.ans){
+    hp--;score+=10*(level+1);
+    const el=$("monster");el.classList.remove("hit");el.getBoundingClientRect();el.classList.add("hit");
+    $("msg").style.color="var(--good)";
+    $("msg").textContent=hp?"💥 Juist! Rake klap!":`🎉 ${monsters[level][0]} is verslagen!`;
+  }else{
+    lives--;
+    $("msg").style.color="var(--bad)";
+    $("msg").textContent=`${late?"⏰ Te laat!":"Fout!"} Het antwoord was ${f(q.ans)}. ${q.tip}`;
+  }
+  if(g3)g3.attack(!late&&Number(input)===q.ans,hp===0);
+  waiting=true;$("answer").readOnly=true;$("attack").textContent="Verder ➜";show();
+}
+$("levels").onclick=e=>{const b=e.target.closest("[data-i]");if(b)start(+b.dataset.i)};
+$("attack").onclick=attack;
+$("home").onclick=home;
+$("back").onclick=home;
+$("next").onclick=()=>start(level+1);
+$("again").onclick=()=>start(level);
+$("answer").addEventListener("keydown",e=>{
+  if(e.key==="Enter"){e.preventDefault();if(!e.repeat)attack()}
+});
+// 3D met WebGL, zonder externe bibliotheek. Zonder WebGL blijft de platte tekening.
+const g3=(()=>{
+  const cv=document.createElement("canvas");cv.width=cv.height=420;
+  const gl=cv.getContext&&cv.getContext("webgl",{preserveDrawingBuffer:true});
+  if(!gl)return null;
+  const prog=gl.createProgram();
+  [[gl.VERTEX_SHADER,`attribute vec3 a,n;uniform vec3 S,P,O;uniform vec3 V;uniform float T,Y,K,H,Q,D;varying vec3 N;
+  vec3 rz(vec3 v,float t){return vec3(v.x*cos(t)-v.y*sin(t),v.x*sin(t)+v.y*cos(t),v.z);}
+  vec3 ry(vec3 v,float t){return vec3(v.x*cos(t)+v.z*sin(t),v.y,v.z*cos(t)-v.x*sin(t));}
+  void main(){vec3 p=ry(rz(a*S,T)+P,Y)*K+O;N=ry(rz(normalize(n/S),T),Y);
+  p=ry(p-V,H);float c=cos(Q),s=sin(Q);p=vec3(p.x,p.y*c-p.z*s,p.y*s+p.z*c);p.z-=D;
+  gl_Position=vec4(p.x*3.,p.y*3.,-1.004*p.z-.2,-p.z);}`],
+  [gl.FRAGMENT_SHADER,`precision mediump float;uniform vec3 C;uniform float G;varying vec3 N;
+  void main(){vec3 n=normalize(N);float d=max(dot(n,normalize(vec3(.5,.8,.6))),0.);
+  float s=pow(max(dot(n,normalize(vec3(.3,.5,1.))),0.),30.);
+  gl_FragColor=vec4(mix(C*(.4+.7*d)+.25*s,C,G),1.);}`]].forEach(([type,src])=>{const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);gl.attachShader(prog,sh)});
+  gl.linkProgram(prog);
+  if(!gl.getProgramParameter(prog,gl.LINK_STATUS))return null;
+  gl.useProgram(prog);gl.enable(gl.DEPTH_TEST);gl.viewport(0,0,420,420);
+  const U={};"S P O T Y K C G V H Q D".split(" ").forEach(k=>U[k]=gl.getUniformLocation(prog,k));
+  const A=gl.getAttribLocation(prog,"a"),B=gl.getAttribLocation(prog,"n");
+  gl.enableVertexAttribArray(A);gl.enableVertexAttribArray(B);
+  function mesh(rows,cols,fn){
+    const d=[];
+    for(let i=0;i<rows;i++)for(let j=0;j<cols;j++)for(const[u,v]of[[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]])d.push(...fn((i+u)/rows,(j+v)/cols));
+    const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(d),gl.STATIC_DRAW);
+    return{b,n:d.length/6};
+  }
+  const pw=(x,e)=>Math.sign(x)*Math.abs(x)**e;
+  const blob=e=>mesh(20,28,(u,v)=>{
+    const a=u*Math.PI-Math.PI/2,o=v*2*Math.PI;
+    const at=k=>[pw(Math.cos(a),k)*pw(Math.sin(o),k),pw(Math.sin(a),k),pw(Math.cos(a),k)*pw(Math.cos(o),k)];
+    return[...at(e),...at(2-e)];
+  });
+  const ball=blob(1),cube=blob(.35);
+  const cone=mesh(1,20,(u,v)=>{const o=v*2*Math.PI,r=1-u;return[Math.sin(o)*r,u*2-1,Math.cos(o)*r,Math.sin(o),.5,Math.cos(o)]});
+  const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
+  let yaw=0,k=1,off=[0,0,0];
+  function part(m,color,pos,size,tilt=0,glow=0){
+    gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.vertexAttribPointer(A,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(B,3,gl.FLOAT,false,24,12);
+    gl.uniform3fv(U.C,rgb(color));gl.uniform3fv(U.P,pos);gl.uniform3fv(U.S,size);gl.uniform3fv(U.O,off);
+    gl.uniform1f(U.T,tilt);gl.uniform1f(U.Y,yaw);gl.uniform1f(U.K,k);gl.uniform1f(U.G,glow);
+    gl.drawArrays(gl.TRIANGLES,0,m.n);
+  }
+  function place(turn,scale,at){yaw=turn;k=scale;off=at}
+  function camera(h,v,q,d){gl.uniform1f(U.H,h);gl.uniform3fv(U.V,v);gl.uniform1f(U.Q,q);gl.uniform1f(U.D,d)}
+  function arena(i,turn,scale,at){
+    camera(0,[0,0,0],.22,7.5);
+    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    place(0,1,[0,0,0]);part(ball,"#43367f",[0,-1.65,0],[2,.12,1.6]);
+    monster(i,turn,scale,at);
+  }
+  function monster(i,turn,scale,at,grey){
+    const c=grey||monsters[i][1],dark="#171231";
+    place(turn,scale,at);
+    const square=[3,7,9].includes(i),size=[[1.3,1.15,1.2],[1.25,1.25,1.25],[1.45,1.1,1.2],[1.15,1.15,1.05]][[0,1,2,3,1,2,0,3,1,3][i]];
+    const front=size[2];
+    part(square?cube:ball,c,[0,-.2,0],size);
+    for(const x of[-.6,.6])part(ball,c,[x,-1.35,.25],[.38,.25,.5]);
+    for(const x of[-1,1])part(ball,c,[x*(size[0]+.12),-.35,.1],[.22,.45,.25],x*.6);
+    const horn=[0,2,1,3,0,2,0,4,1,4][i],top=size[1]-.2;
+    if(horn===1)for(const x of[-1,1])part(cone,"#fff3c4",[x*.75,top+.15,0],[.25,.5,.25],-x*.5);
+    if(horn===2)for(const x of[-1,1])part(ball,c,[x*.9,top,0],[.42,.42,.3]);
+    if(horn===3)part(cone,"#fff3c4",[0,top+.35,0],[.28,.6,.28]);
+    if(horn===4)for(const x of[-.8,-.4,0,.4,.8])part(cone,"#ffc53d",[x,top+.15-Math.abs(x)*.15,0],[.19,.45,.19],-x*.4);
+    const n=[2,2,2,1,3,2,2,2,2,3][i];
+    const eyes=n===1?[[0,.25,.45]]:n===3?[[-.6,.1,.25],[0,.45,.28],[.6,.1,.25]]:[[-.42,.2,.3],[.42,.2,.3]];
+    for(const[x,y,r]of eyes){
+      const z=front*(square?.98:Math.sqrt(Math.max(.2,1-(x/size[0])**2-(y/size[1])**2)));
+      part(ball,"#ffffff",[x,y,z],[r,r,r*.7]);part(ball,dark,[x,y,z+r*.65],[r*.45,r*.45,r*.2],0,1);
+    }
+    const mz=front*(square?.98:.84);
+    part(ball,dark,[0,-.6,mz],i===6?[.3,.38,.2]:[.65,.27,.22],0,1);
+    for(const x of[-.3,.3])part(cone,"#ffffff",[x,-.52,mz+.22],[.11,.17,.08],Math.PI);
+  }
+  function fire(p){yaw=0;k=1;off=[0,0,0];part(ball,"#ffc53d",p,[.4,.4,.4],0,1);part(ball,"#fff7d6",[p[0],p[1],p[2]+.15],[.28,.28,.28],0,1)}
+  const icons=monsters.map((m,i)=>{arena(i,.45,1,[0,0,0]);return cv.toDataURL()});
+  let event=null,id=0,frames=0;
+  function frame(now){
+    if(!$("world").hidden){world(now);frames=requestAnimationFrame(frame);return}
+    if($("game").hidden){frames=0;return}
+    const t=now/1000,e=event?(now-event.at)/1000:9;
+    let turn=Math.sin(t*.9)*.55,scale=1,x=0,y=Math.sin(t*2.4)*.08,z=0;
+    if(event&&event.good){
+      if(e>.35&&e<.8){x=Math.sin(e*40)*.2;z=-.5*(.8-e)}
+      if(event.dead&&e>.35){const d=Math.min(1,(e-.35)/.9);scale=1-d;turn+=d*12;y-=d}
+    }else if(event&&e<.8){const s=Math.sin(e/.8*Math.PI);z=s*1.6;scale=1+s*.1}
+    arena(id,turn,scale,[x,y,z]);
+    if(event&&event.good&&e<.35){const d=e/.35;fire([0,-2+2*d+Math.sin(d*Math.PI)*.6,3.5-2.3*d])}
+    frames=requestAnimationFrame(frame);
+  }
+  // De wereld waarin je kunt rondlopen
+  const spots=monsters.map((m,i)=>{const a=Math.PI+i*Math.PI*2/10;return[Math.sin(a)*(13+i%2*3),Math.cos(a)*(13+i%2*3)]});
+  const hero={x:0,z:0,h:Math.PI,step:0},keys=new Set();
+  let near=-1,last=0;
+  function world(now){
+    const dt=Math.min(.05,(now-last)/1000||0);last=now;
+    const turn=(keys.has("left")?1:0)-(keys.has("right")?1:0),go=(keys.has("up")?1:0)-(keys.has("down")?1:0);
+    hero.h+=turn*2.2*dt;
+    hero.x+=Math.sin(hero.h)*go*7*dt;hero.z+=Math.cos(hero.h)*go*7*dt;
+    if(go)hero.step+=dt*12;
+    const r=Math.hypot(hero.x,hero.z);if(r>21){hero.x*=21/r;hero.z*=21/r}
+    near=-1;
+    spots.forEach(([x,z],i)=>{
+      const dx=hero.x-x,dz=hero.z-z,d=Math.hypot(dx,dz)||.01;
+      if(d<2){hero.x=x+dx/d*2;hero.z=z+dz/d*2}
+      if(d<3.5)near=i;
+    });
+    camera(Math.PI-hero.h,[hero.x,0,hero.z],.4,9);
+    gl.clearColor(.35,.62,.92,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    place(0,1,[0,0,0]);
+    part(cube,"#3f8f4f",[0,-2.15,0],[24,.5,24]);
+    for(let i=0;i<22;i++){
+      const a=i*2.4,d=i<16?22:6+i%3,x=Math.sin(a)*d,z=Math.cos(a)*d;
+      // bomen die het zicht blokkeren niet tekenen
+      const dx=x-hero.x,dz=z-hero.z,behind=-(dx*Math.sin(hero.h)+dz*Math.cos(hero.h)),side=Math.abs(dx*Math.cos(hero.h)-dz*Math.sin(hero.h));
+      if(behind>-4&&behind<11&&side<2.5)continue;
+      part(cube,"#7a4a2a",[x,-1,z],[.25,.8,.25]);part(cone,"#1f6b3a",[x,.9,z],[1.1,1.5,1.1]);
+    }
+    const target=monsters.findIndex((m,i)=>!beaten.includes(i));
+    spots.forEach(([x,z],i)=>{
+      const open=unlocked(i);
+      monster(i,Math.atan2(hero.x-x,hero.z-z),.85,[x,-.25+(open?Math.abs(Math.sin(now/300+i))*.15:0),z],open?null:"#667080");
+      place(now/500,1,[x,0,z]);
+      if(beaten.includes(i))part(ball,"#4ade80",[0,2,0],[.3,.3,.3],0,1);
+      if(i===target)part(cone,"#ffc53d",[0,2.6+Math.sin(now/200)*.2,0],[.45,.6,.45],Math.PI,1);
+    });
+    place(hero.h,.65,[hero.x,-.65,hero.z]);
+    const swing=go?Math.sin(hero.step)*.35:0;
+    part(cube,"#2563eb",[0,-.25,0],[.55,.65,.35]);
+    part(ball,"#f1c27d",[0,.8,0],[.48,.48,.48]);
+    part(ball,"#9ca3af",[0,1.05,-.05],[.53,.34,.53]);
+    for(const s of[-1,1]){
+      part(cube,"#1e293b",[s*.28,-1.15,s*swing],[.2,.42,.22]);
+      part(cube,"#2563eb",[s*.75,-.25,-s*swing*.7],[.15,.5,.17]);
+    }
+    part(cube,"#e5e7eb",[.8,.1,.55],[.07,.07,.75]);
+    const text=near<0?"Loop naar het monster met de gele pijl.":unlocked(near)?`Level ${near+1}: ${monsters[near][0]}`:`🔒 Versla eerst ${monsters[near-1][0]}.`;
+    if($("where").textContent!==text)$("where").textContent=text;
+    $("fight").hidden=near<0||!unlocked(near);
+  }
+  const run=()=>{if(!frames)frames=requestAnimationFrame(frame)};
+  return{canvas:cv,icons,keys,hero,spots,near:()=>near,
+    roam(){keys.clear();last=0;near=-1;$("view").append(cv);run()},
+    show(i){id=i;event=null;$("monster").before(cv);run()},
+    attack(good,dead){event={good,dead,at:performance.now()}}};
+})();
+if(g3){g3.canvas.id="c3d";g3.canvas.setAttribute("aria-label","monster in 3D");$("monster").before(g3.canvas);$("monster").style.display="none"}
+function roam(){if(!g3)return;clearInterval(timer);screen("world");g3.roam()}
+function fight(){const i=g3.near();if(i>=0&&unlocked(i))start(i)}
+if(g3){
+  $("walk").onclick=$("toworld").onclick=roam;
+  $("leave").onclick=home;$("fight").onclick=fight;
+  document.querySelectorAll("[data-k]").forEach(b=>{
+    b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);g3.keys.add(b.dataset.k)};
+    b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>g3.keys.delete(b.dataset.k);
+    b.oncontextmenu=e=>e.preventDefault();
+  });
+  const map={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",KeyW:"up",KeyS:"down",KeyA:"left",KeyD:"right"};
+  document.addEventListener("keydown",e=>{
+    if($("world").hidden)return;
+    if(map[e.code]){e.preventDefault();g3.keys.add(map[e.code])}
+    else if(e.key==="Enter"&&g3.near()>=0){e.preventDefault();if(!e.repeat)fight()}
+  });
+  document.addEventListener("keyup",e=>{if(map[e.code])g3.keys.delete(map[e.code])});
+  window.addEventListener("blur",()=>g3.keys.clear());
+}else{$("walk").hidden=$("toworld").hidden=true}
+home();
+</script>
+</body>
+</html>
